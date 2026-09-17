@@ -1,0 +1,273 @@
+<?php
+
+namespace App\Controllers;
+
+use App\Models\AssignmentModel;
+use App\Models\EmployeeModel;
+use App\Models\ProjectModel;
+use App\Libraries\WorkloadCalculator;
+
+class Assignments extends BaseController
+{
+    protected $assignmentModel;
+    protected $employeeModel;
+    protected $projectModel;
+
+    public function __construct()
+    {
+        $this->assignmentModel = new AssignmentModel();
+        $this->employeeModel   = new EmployeeModel();
+        $this->projectModel    = new ProjectModel();
+    }
+
+    public function index()
+    {
+        WorkloadCalculator::recalculateAllActiveEmployees();
+
+        // Join to get employee and project names
+        $assignments = $this->assignmentModel
+            ->select('assignment.*, employee.nama as employee_name, project.nama_project, project.client')
+            ->join('employee', 'employee.id_employee = assignment.employee_id')
+            ->join('project', 'project.id_project = assignment.project_id')
+            ->orderBy('assignment.id_assignment', 'DESC')
+            ->findAll();
+
+        // Get latest progress for each assignment
+        $progressModel = new \App\Models\ProgressModel();
+        $assignmentIds = array_column($assignments, 'id_assignment');
+        $latestProgress = $progressModel->getLatestByAssignments($assignmentIds);
+
+        $data = [
+            'title'          => 'Alokasi Pekerja',
+            'assignments'    => $assignments,
+            'employeeLoads'  => WorkloadCalculator::getEmployeeSummaries(),
+            'latestProgress' => $latestProgress,
+        ];
+
+        return view('assignments/index', $data);
+    }
+
+    public function create()
+    {
+        WorkloadCalculator::recalculateAllActiveEmployees();
+
+        $data = [
+            'title'     => 'Tambah Alokasi',
+            'employees' => $this->employeeModel->where('status_kepegawaian !=', 'Nonaktif')->findAll(),
+            'projects'  => $this->projectModel->findAll(),
+            'employeeLoads' => WorkloadCalculator::getEmployeeSummaries(),
+        ];
+        return view('assignments/create', $data);
+    }
+
+    public function store()
+    {
+        $rules = [
+            'employee_id'       => 'required|numeric',
+        ];
+
+        if (!$this->validate($rules)) {
+            return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
+        }
+
+        $employeeId = (int) $this->request->getPost('employee_id');
+        $assignmentRows = $this->request->getPost('assignments') ?? [];
+        $errors = $this->validateAssignmentRows($employeeId, $assignmentRows);
+
+        if (!empty($errors)) {
+            return redirect()->back()->withInput()->with('errors', $errors);
+        }
+
+        foreach ($assignmentRows as $row) {
+            $status = $row['status_assignment'] ?? 'aktif';
+            $this->assignmentModel->insert([
+                'employee_id'       => $employeeId,
+                'project_id'        => (int) $row['project_id'],
+                'workload'          => $status === 'aktif'
+                    ? WorkloadCalculator::calculateAssignmentWorkload($row['tanggal_deadline'])
+                    : 0,
+                'tanggal_assign'    => $row['tanggal_assign'],
+                'tanggal_deadline'  => $row['tanggal_deadline'],
+                'status_assignment' => $status,
+            ]);
+        }
+
+        WorkloadCalculator::recalculateForEmployee($employeeId);
+
+        return redirect()->to('/assignments')->with('success', 'Alokasi pekerja berhasil ditambahkan. Beban kerja dihitung otomatis.');
+    }
+
+    public function edit($id)
+    {
+        WorkloadCalculator::recalculateAllActiveEmployees();
+
+        $assignment = $this->assignmentModel->find($id);
+        if (!$assignment) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+
+        $data = [
+            'title'      => 'Edit Alokasi',
+            'assignment' => $assignment,
+            'employees'  => $this->employeeModel->where('status_kepegawaian !=', 'Nonaktif')->findAll(),
+            'projects'   => $this->projectModel->findAll(), // Allow all projects on edit in case it's already 100%
+            'employeeLoads' => WorkloadCalculator::getEmployeeSummaries(),
+        ];
+        return view('assignments/edit', $data);
+    }
+
+    public function update($id)
+    {
+        $rules = [
+            'employee_id'       => 'required|numeric',
+            'project_id'        => 'required|numeric',
+            'tanggal_assign'    => 'required|valid_date',
+            'tanggal_deadline'  => 'required|valid_date',
+            'status_assignment' => 'required'
+        ];
+
+        if (!$this->validate($rules)) {
+            return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
+        }
+
+        $newEmployeeId = $this->request->getPost('employee_id');
+        $projectId     = $this->request->getPost('project_id');
+        $tglAssign     = $this->request->getPost('tanggal_assign');
+        $tglDeadline   = $this->request->getPost('tanggal_deadline');
+        $status        = $this->request->getPost('status_assignment');
+
+        // Validate deadline >= tanggal_assign
+        if ($tglDeadline < $tglAssign) {
+            return redirect()->back()->withInput()->with('errors', [
+                'tanggal_deadline' => 'Tanggal deadline tidak boleh lebih awal dari tanggal mulai penugasan.'
+            ]);
+        }
+
+        if (!in_array($status, ['aktif', 'selesai', 'batal'], true)) {
+            return redirect()->back()->withInput()->with('errors', [
+                'status_assignment' => 'Status penugasan tidak valid.'
+            ]);
+        }
+
+        // Get old assignment to check if employee changed
+        $oldAssignment = $this->assignmentModel->find($id);
+        if (!$oldAssignment) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+
+        $oldEmployeeId = $oldAssignment['employee_id'];
+
+        // Check for duplicate active assignment (same employee + same project), excluding current
+        if ($status === 'aktif') {
+            $existing = $this->assignmentModel
+                ->where('employee_id', $newEmployeeId)
+                ->where('project_id', $projectId)
+                ->where('status_assignment', 'aktif')
+                ->where('id_assignment !=', $id)
+                ->first();
+
+            if ($existing) {
+                return redirect()->back()->withInput()->with('errors', [
+                    'employee_id' => 'Pekerja ini sudah memiliki assignment aktif pada project yang sama.'
+                ]);
+            }
+        }
+
+        // Update assignment (workload will be recalculated)
+        $this->assignmentModel->update($id, [
+            'employee_id'       => $newEmployeeId,
+            'project_id'        => $projectId,
+            'workload'          => $status === 'aktif'
+                ? WorkloadCalculator::calculateAssignmentWorkload($tglDeadline)
+                : 0,
+            'tanggal_assign'    => $tglAssign,
+            'tanggal_deadline'  => $tglDeadline,
+            'status_assignment' => $status,
+        ]);
+
+        // Recalculate workload
+        WorkloadCalculator::recalculateForEmployee((int) $newEmployeeId);
+
+        // If employee changed, also recalculate old employee's workload
+        if ($oldEmployeeId != $newEmployeeId) {
+            WorkloadCalculator::recalculateForEmployee((int) $oldEmployeeId);
+        }
+
+        return redirect()->to('/assignments')->with('success', 'Alokasi pekerja berhasil diubah. Beban kerja dihitung ulang.');
+    }
+
+    public function delete($id)
+    {
+        $assignment = $this->assignmentModel->find($id);
+        if ($assignment) {
+            $employeeId = $assignment['employee_id'];
+            $this->assignmentModel->delete($id);
+
+            // Recalculate workload for the affected employee
+            WorkloadCalculator::recalculateForEmployee((int) $employeeId);
+        }
+        return redirect()->to('/assignments')->with('success', 'Alokasi pekerja berhasil dihapus. Beban kerja pekerja berkurang dan dihitung ulang.');
+    }
+
+    private function validateAssignmentRows(int $employeeId, array $rows, ?int $ignoreAssignmentId = null): array
+    {
+        $errors = [];
+        $activeProjectsInRequest = [];
+
+        if (empty($rows)) {
+            return ['assignments' => 'Minimal satu proyek harus dipilih.'];
+        }
+
+        foreach ($rows as $index => $row) {
+            $rowNumber = $index + 1;
+            $projectId = $row['project_id'] ?? null;
+            $tanggalAssign = $row['tanggal_assign'] ?? null;
+            $tanggalDeadline = $row['tanggal_deadline'] ?? null;
+            $status = $row['status_assignment'] ?? null;
+
+            if (empty($projectId)) {
+                $errors["project_{$index}"] = "Baris {$rowNumber}: proyek wajib dipilih.";
+            }
+
+            if (empty($tanggalAssign)) {
+                $errors["tanggal_assign_{$index}"] = "Baris {$rowNumber}: tanggal mulai wajib diisi.";
+            }
+
+            if (empty($tanggalDeadline)) {
+                $errors["tanggal_deadline_{$index}"] = "Baris {$rowNumber}: deadline wajib diisi.";
+            }
+
+            if (!in_array($status, ['aktif', 'selesai', 'batal'], true)) {
+                $errors["status_{$index}"] = "Baris {$rowNumber}: status penugasan tidak valid.";
+            }
+
+            if (!empty($tanggalAssign) && !empty($tanggalDeadline) && $tanggalDeadline < $tanggalAssign) {
+                $errors["deadline_order_{$index}"] = "Baris {$rowNumber}: deadline tidak boleh lebih awal dari tanggal mulai.";
+            }
+
+            if ($status === 'aktif' && !empty($projectId)) {
+                if (isset($activeProjectsInRequest[$projectId])) {
+                    $errors["duplicate_request_{$index}"] = "Baris {$rowNumber}: proyek aktif yang sama tidak boleh dipilih lebih dari sekali.";
+                    continue;
+                }
+
+                $activeProjectsInRequest[$projectId] = true;
+
+                $existingQuery = $this->assignmentModel
+                    ->where('employee_id', $employeeId)
+                    ->where('project_id', $projectId)
+                    ->where('status_assignment', 'aktif');
+
+                if ($ignoreAssignmentId !== null) {
+                    $existingQuery->where('id_assignment !=', $ignoreAssignmentId);
+                }
+
+                if ($existingQuery->first()) {
+                    $errors["duplicate_existing_{$index}"] = "Baris {$rowNumber}: pekerja ini sudah aktif pada proyek tersebut.";
+                }
+            }
+        }
+
+        return $errors;
+    }
+}
