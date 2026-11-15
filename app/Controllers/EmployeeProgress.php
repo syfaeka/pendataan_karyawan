@@ -107,6 +107,7 @@ class EmployeeProgress extends BaseController
             'assignment' => $assignment,
             'project'    => $project,
             'history'    => $history,
+            'isLocked'   => $assignment['status_assignment'] !== 'aktif',
         ];
 
         return view('employee_progress/history', $data);
@@ -132,17 +133,24 @@ class EmployeeProgress extends BaseController
             return redirect()->to('/progress')->with('error', 'Akses ditolak. Tugas ini bukan milik Anda.');
         }
 
+        if ($assignment['status_assignment'] !== 'aktif') {
+            return redirect()->to('/progress')->with('error', 'Tugas ini sudah selesai dan tidak dapat menerima laporan baru.');
+        }
+
         $rules = [
-            'persentase'      => 'required|integer|greater_than_equal_to[0]|less_than_equal_to[100]',
             'keterangan'      => 'required|max_length[1000]',
             'status_progress' => 'required|in_list[proses,selesai,kendala]',
         ];
+
+        $statusProgress = $this->request->getPost('status_progress');
+        if ($statusProgress !== 'selesai') {
+            $rules['persentase'] = 'required|integer|greater_than_equal_to[0]|less_than_equal_to[99]';
+        }
 
         if (!$this->validate($rules)) {
             return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
         }
 
-        $statusProgress = $this->request->getPost('status_progress');
         $komentarKendala = null;
 
         if ($statusProgress === 'kendala') {
@@ -154,14 +162,34 @@ class EmployeeProgress extends BaseController
             }
         }
 
+        $persentase = $statusProgress === 'selesai'
+            ? 100
+            : (int) $this->request->getPost('persentase');
+
+        $lastProgress = $this->progressModel->getLatestByAssignment($assignmentId);
+        if ($lastProgress && $persentase < (int) $lastProgress['persentase']) {
+            return redirect()->back()->withInput()->with('errors', [
+                'persentase' => 'Progress tidak boleh lebih kecil dari laporan terakhir.'
+            ]);
+        }
+
         $this->progressModel->insert([
             'assignment_id'    => $assignmentId,
-            'persentase'       => (int) $this->request->getPost('persentase'),
+            'persentase'       => $persentase,
             'keterangan'       => $this->request->getPost('keterangan'),
             'status_progress'  => $statusProgress,
             'komentar_kendala' => $komentarKendala,
+            'status_kendala'   => $statusProgress === 'kendala' ? 'aktif' : null,
             'tanggal_progress' => date('Y-m-d'),
         ]);
+
+        if ($statusProgress === 'selesai') {
+            $this->assignmentModel->update($assignmentId, [
+                'status_assignment' => 'selesai',
+                'workload' => 0,
+            ]);
+            WorkloadCalculator::recalculateForEmployee((int) $employee['id_employee']);
+        }
 
         return redirect()->to('/progress/history/' . $assignmentId)->with('success', 'Progress berhasil dilaporkan.');
     }

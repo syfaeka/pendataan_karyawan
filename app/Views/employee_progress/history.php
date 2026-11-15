@@ -23,12 +23,17 @@
                 <h3 class="font-semibold text-slate-800">Laporkan Progress</h3>
                 <p class="text-xs text-slate-400 mt-0.5">Isi form di bawah untuk update progress terbaru.</p>
             </div>
+            <?php if ($isLocked): ?>
+            <div class="m-6 mb-0 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
+                Tugas ini sudah selesai dan dikunci. Hubungi admin bila tugas perlu dibuka kembali.
+            </div>
+            <?php else: ?>
             <form action="<?= base_url('progress/store') ?>" method="post" class="p-6 space-y-4" id="progressForm">
                 <?= csrf_field() ?>
                 <input type="hidden" name="assignment_id" value="<?= $assignment['id_assignment'] ?>">
 
                 <!-- Persentase -->
-                <div>
+                <div id="persentaseSection">
                     <label class="block text-sm font-medium text-slate-700 mb-1.5">Persentase Progress <span class="text-red-500">*</span></label>
                     <div class="relative">
                         <input type="number" name="persentase" min="0" max="100" required
@@ -41,6 +46,9 @@
                     <div class="mt-2 h-2 bg-slate-100 rounded-full overflow-hidden">
                         <div class="h-full bg-blue-500 rounded-full transition-all duration-300" id="previewBar" style="width: 0%"></div>
                     </div>
+                </div>
+                <div id="selesaiInfo" class="hidden rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-700">
+                    Status selesai otomatis dicatat sebagai progres 100% dan tugas akan dikunci.
                 </div>
 
                 <!-- Status Progress -->
@@ -96,6 +104,7 @@
                     Kirim Laporan Progress
                 </button>
             </form>
+            <?php endif; ?>
         </div>
     </div>
 
@@ -168,6 +177,11 @@
                                     <div class="mt-3 bg-red-50 rounded-lg px-3 py-2 border border-red-100">
                                         <p class="text-xs font-medium text-red-600 mb-0.5">Detail Kendala:</p>
                                         <p class="text-xs text-red-700"><?= esc($item['komentar_kendala']) ?></p>
+                                        <?php if (($item['status_kendala'] ?? null) === 'selesai'): ?>
+                                        <div class="mt-2 pt-2 border-t border-red-100 text-xs text-emerald-700">
+                                            <span class="font-medium">Sudah ditangani:</span> <?= esc($item['catatan_penanganan'] ?? '-') ?>
+                                        </div>
+                                        <?php endif; ?>
                                     </div>
                                     <?php endif; ?>
                                 </div>
@@ -195,21 +209,30 @@
     // Show/hide kendala section based on status selection
     const statusRadios = document.querySelectorAll('input[name="status_progress"]');
     const kendalaSection = document.getElementById('kendalaSection');
+    const persentaseSection = document.getElementById('persentaseSection');
+    const selesaiInfo = document.getElementById('selesaiInfo');
+    const updateStatusFields = (status) => {
+        if (status === 'kendala') {
+            kendalaSection.classList.remove('hidden');
+        } else {
+            kendalaSection.classList.add('hidden');
+        }
+
+        const selesai = status === 'selesai';
+        persentaseSection.classList.toggle('hidden', selesai);
+        selesaiInfo.classList.toggle('hidden', !selesai);
+        persentaseInput.required = !selesai;
+        if (selesai) persentaseInput.value = '';
+    };
     statusRadios.forEach(radio => {
         radio.addEventListener('change', function() {
-            if (this.value === 'kendala') {
-                kendalaSection.classList.remove('hidden');
-            } else {
-                kendalaSection.classList.add('hidden');
-            }
+            updateStatusFields(this.value);
         });
     });
 
     // Initialize on page load (for old() values)
     const checkedRadio = document.querySelector('input[name="status_progress"]:checked');
-    if (checkedRadio && checkedRadio.value === 'kendala') {
-        kendalaSection.classList.remove('hidden');
-    }
+    if (checkedRadio) updateStatusFields(checkedRadio.value);
 </script>
 
 <?= $this->endSection() ?>

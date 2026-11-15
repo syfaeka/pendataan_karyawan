@@ -90,7 +90,6 @@
                 <select id="status_assignment" name="status_assignment" required
                     class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 bg-slate-50/50 focus:bg-white text-sm">
                     <option value="aktif" <?= old('status_assignment', $assignment['status_assignment']) == 'aktif' ? 'selected' : '' ?>>Aktif</option>
-                    <option value="selesai" <?= old('status_assignment', $assignment['status_assignment']) == 'selesai' ? 'selected' : '' ?>>Selesai</option>
                     <option value="batal" <?= old('status_assignment', $assignment['status_assignment']) == 'batal' ? 'selected' : '' ?>>Batal</option>
                 </select>
             </div>

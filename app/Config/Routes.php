@@ -12,6 +12,7 @@ $routes->get('auth/logout', 'Auth::logout');
 
 // Dashboard (Protected — both roles)
 $routes->get('dashboard', 'Dashboard::index', ['filter' => 'auth']);
+$routes->post('dashboard/kendala/(:num)/selesai', 'Dashboard::resolveKendala/$1', ['filter' => 'auth:admin']);
 
 // ============================================
 // ADMIN-ONLY ROUTES
@@ -34,6 +35,7 @@ $routes->group('assignments', ['filter' => 'auth:admin'], static function ($rout
     $routes->post('store', 'Assignments::store');
     $routes->get('edit/(:num)', 'Assignments::edit/$1');
     $routes->post('update/(:num)', 'Assignments::update/$1');
+    $routes->post('reopen/(:num)', 'Assignments::reopen/$1');
     $routes->post('delete/(:num)', 'Assignments::delete/$1');
 });
 

@@ -20,7 +20,12 @@
                 </div>
                 <p class="text-xs text-red-600 mt-0.5 truncate"><?= esc($kendala['komentar_kendala'] ?? 'Kendala tanpa keterangan') ?></p>
             </div>
-            <span class="text-xs text-red-400 shrink-0"><?= date('d M Y', strtotime($kendala['tanggal_progress'])) ?></span>
+            <form action="<?= base_url('dashboard/kendala/' . $kendala['id_progress'] . '/selesai') ?>" method="post" class="flex items-center gap-2 shrink-0">
+                <?= csrf_field() ?>
+                <input type="text" name="catatan_penanganan" required maxlength="1000" placeholder="Catatan penanganan"
+                    class="w-44 px-3 py-1.5 text-xs rounded-lg border border-red-200 bg-white focus:ring-2 focus:ring-red-500/20 focus:border-red-500 outline-none">
+                <button type="submit" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-red-600 hover:bg-red-700 text-white transition-colors">Tandai Selesai</button>
+            </form>
         </div>
         <?php endforeach; ?>
     </div>
@@ -162,15 +167,15 @@
                 <?php foreach ($recentProjects as $proj): ?>
                 <div class="px-6 py-4 hover:bg-slate-50/70 transition-colors">
                     <div class="flex items-start gap-3">
-                        <div class="w-2 h-2 rounded-full mt-1.5 shrink-0 <?= ($proj['persentase_pekerjaan'] >= 100) ? 'bg-emerald-500' : (($proj['persentase_pekerjaan'] > 0) ? 'bg-blue-500' : 'bg-slate-300') ?>"></div>
+                        <div class="w-2 h-2 rounded-full mt-1.5 shrink-0 <?= ($proj['calculated_progress'] >= 100) ? 'bg-emerald-500' : (($proj['calculated_progress'] > 0) ? 'bg-blue-500' : 'bg-slate-300') ?>"></div>
                         <div class="min-w-0 flex-1">
                             <p class="text-sm font-medium text-slate-700 truncate"><?= esc($proj['nama_project']) ?></p>
                             <p class="text-xs text-slate-400 truncate"><?= esc($proj['client'] ?? 'Belum ada klien') ?></p>
                             <div class="mt-2 flex items-center gap-2">
                                 <div class="flex-1 h-1.5 bg-slate-100 rounded-full">
-                                    <div class="h-full rounded-full bg-blue-500" style="width: <?= min($proj['persentase_pekerjaan'], 100) ?>%"></div>
+                                    <div class="h-full rounded-full bg-blue-500" style="width: <?= min($proj['calculated_progress'], 100) ?>%"></div>
                                 </div>
-                                <span class="text-[11px] font-medium text-slate-500"><?= $proj['persentase_pekerjaan'] ?>%</span>
+                                <span class="text-[11px] font-medium text-slate-500"><?= rtrim(rtrim(number_format($proj['calculated_progress'], 2, '.', ''), '0'), '.') ?>%</span>
                             </div>
                         </div>
                     </div>

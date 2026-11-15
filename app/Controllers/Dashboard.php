@@ -23,7 +23,9 @@ class Dashboard extends BaseController
         if ($role === 'admin') {
             $totalEmployees  = $employeeModel->countAll();
             $totalProjects   = $projectModel->countAll();
-            $activeProjects  = $projectModel->where('persentase_pekerjaan <', 100)->countAllResults(false);
+            $allProjects = $projectModel->findAll();
+            $projectProgress = $progressModel->getProjectProgressMap(array_column($allProjects, 'id_project'));
+            $activeProjects = count(array_filter($projectProgress, static fn ($progress) => $progress < 100));
             $totalAssignment = $assignmentModel->where('status_assignment', 'aktif')->countAllResults(false);
 
             // Get unique clients
@@ -43,6 +45,10 @@ class Dashboard extends BaseController
 
             // Recent projects
             $recentProjects = $projectModel->orderBy('id_project', 'DESC')->findAll(5);
+            foreach ($recentProjects as &$project) {
+                $project['calculated_progress'] = $projectProgress[$project['id_project']] ?? 0;
+            }
+            unset($project);
 
             // Active assignments with employee & project names
             $activeAssignments = $assignmentModel
@@ -84,7 +90,7 @@ class Dashboard extends BaseController
 
         if ($employee) {
             $myAssignments = $assignmentModel
-                ->select('assignment.*, project.nama_project, project.client, project.persentase_pekerjaan as project_progress')
+                ->select('assignment.*, project.nama_project, project.client')
                 ->join('project', 'project.id_project = assignment.project_id')
                 ->where('assignment.employee_id', $employee['id_employee'])
                 ->where('assignment.status_assignment', 'aktif')
@@ -109,15 +115,19 @@ class Dashboard extends BaseController
             $assignmentIds = array_column($myAssignments, 'id_assignment');
             $latestProgressMap = $progressModel->getLatestByAssignments($assignmentIds);
 
+            $projectProgress = $progressModel->getProjectProgressMap(array_column($myAssignments, 'project_id'));
+            foreach ($myAssignments as &$assignment) {
+                $assignment['project_progress'] = $projectProgress[$assignment['project_id']] ?? 0;
+            }
+            unset($assignment);
+
             // Find the most recent one and any kendala
             foreach ($latestProgressMap as $prog) {
                 if (!$lastProgress || $prog['tanggal_progress'] > $lastProgress['tanggal_progress']) {
                     $lastProgress = $prog;
                 }
-                if ($prog['status_progress'] === 'kendala') {
-                    $activeKendala[] = $prog;
-                }
             }
+            $activeKendala = $progressModel->getActiveKendalaByEmployee((int) $employee['id_employee']);
         }
 
         $data = [
@@ -132,5 +142,29 @@ class Dashboard extends BaseController
 
         return view('dashboard/karyawan', $data);
     }
-}
 
+    /** Mark an employee issue handled so it no longer appears on either dashboard. */
+    public function resolveKendala($progressId)
+    {
+        $progressModel = new ProgressModel();
+        $issue = $progressModel->find((int) $progressId);
+
+        if (!$issue || $issue['status_progress'] !== 'kendala' || $issue['status_kendala'] !== 'aktif') {
+            return redirect()->to('/dashboard')->with('error', 'Kendala aktif tidak ditemukan.');
+        }
+
+        $rules = ['catatan_penanganan' => 'required|max_length[1000]'];
+        if (!$this->validate($rules)) {
+            return redirect()->to('/dashboard')->with('errors', $this->validator->getErrors());
+        }
+
+        $progressModel->update($issue['id_progress'], [
+            'status_kendala' => 'selesai',
+            'catatan_penanganan' => $this->request->getPost('catatan_penanganan'),
+            'ditangani_pada' => date('Y-m-d H:i:s'),
+            'ditangani_oleh' => session()->get('username'),
+        ]);
+
+        return redirect()->to('/dashboard')->with('success', 'Kendala telah ditandai selesai ditangani.');
+    }
+}

@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Models\ProjectModel;
+use App\Models\ProgressModel;
 
 class Projects extends BaseController
 {
@@ -15,9 +16,13 @@ class Projects extends BaseController
 
     public function index()
     {
+        $projects = $this->projectModel->orderBy('id_project', 'DESC')->findAll();
+        $progressMap = (new ProgressModel())->getProjectProgressMap(array_column($projects, 'id_project'));
+
         $data = [
             'title'    => 'Data Proyek',
-            'projects' => $this->projectModel->orderBy('id_project', 'DESC')->findAll(),
+            'projects' => $projects,
+            'progressMap' => $progressMap,
         ];
         return view('projects/index', $data);
     }
@@ -35,13 +40,20 @@ class Projects extends BaseController
         $rules = [
             'nama_project' => 'required|max_length[150]',
             'client'       => 'required|max_length[150]',
+            'durasi_mulai' => 'required|valid_date',
+            'durasi_akhir' => 'required|valid_date',
         ];
 
         if (!$this->validate($rules)) {
             return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
         }
 
-        $this->projectModel->insert($this->request->getPost());
+        $projectData = $this->buildProjectData();
+        if ($projectData === null) {
+            return redirect()->back()->withInput()->with('errors', ['durasi_akhir' => 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.']);
+        }
+
+        $this->projectModel->insert($projectData);
         return redirect()->to('/projects')->with('success', 'Data proyek berhasil ditambahkan.');
     }
 
@@ -64,13 +76,20 @@ class Projects extends BaseController
         $rules = [
             'nama_project' => 'required|max_length[150]',
             'client'       => 'required|max_length[150]',
+            'durasi_mulai' => 'required|valid_date',
+            'durasi_akhir' => 'required|valid_date',
         ];
 
         if (!$this->validate($rules)) {
             return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
         }
 
-        $this->projectModel->update($id, $this->request->getPost());
+        $projectData = $this->buildProjectData();
+        if ($projectData === null) {
+            return redirect()->back()->withInput()->with('errors', ['durasi_akhir' => 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.']);
+        }
+
+        $this->projectModel->update($id, $projectData);
         return redirect()->to('/projects')->with('success', 'Data proyek berhasil diubah.');
     }
 
@@ -81,5 +100,22 @@ class Projects extends BaseController
             $this->projectModel->delete($id);
         }
         return redirect()->to('/projects')->with('success', 'Data proyek berhasil dihapus.');
+    }
+
+    /** Build trusted project data and calculate inclusive duration server-side. */
+    private function buildProjectData(): ?array
+    {
+        $data = $this->request->getPost();
+        $start = new \DateTimeImmutable($data['durasi_mulai']);
+        $end = new \DateTimeImmutable($data['durasi_akhir']);
+
+        if ($end < $start) {
+            return null;
+        }
+
+        unset($data['persentase_pekerjaan']);
+        $data['durasi'] = $start->diff($end)->days + 1;
+
+        return $data;
     }
 }

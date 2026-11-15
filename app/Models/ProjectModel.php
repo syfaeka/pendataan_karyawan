@@ -15,7 +15,7 @@ class ProjectModel extends Model
     protected $allowedFields    = [
         'nama_project', 'client', 'durasi', 'nilai_kontrak', 'nomor_kontrak',
         'durasi_mulai', 'durasi_akhir', 'tanggal_serah_terima', 'kategori_pekerjaan',
-        'persentase_pekerjaan', 'uraian_pekerjaan', 'ruang_lingkup_pekerjaan', 'kbli',
+        'uraian_pekerjaan', 'ruang_lingkup_pekerjaan', 'kbli',
         'alamat_pekerjaan', 'negara', 'provinsi', 'kabupaten_kota', 'jenis_instansi',
         'nama_instansi', 'satuan_kerja', 'provinsi_instansi', 'kabupaten_kota_instansi',
         'alamat_instansi', 'telepon_instansi'

@@ -43,6 +43,7 @@
                     </tr>
                 <?php else: ?>
                     <?php foreach ($projects as $i => $proj): ?>
+                    <?php $projectProgress = $progressMap[$proj['id_project']] ?? 0; ?>
                     <tr class="hover:bg-slate-50/70 transition-colors group">
                         <td class="py-3.5 px-6 text-sm text-slate-400"><?= $i + 1 ?></td>
                         <td class="py-3.5 px-6">
@@ -56,6 +57,7 @@
                             <?php if ($proj['durasi_mulai'] && $proj['durasi_akhir']): ?>
                                 <span class="text-xs"><?= date('d M Y', strtotime($proj['durasi_mulai'])) ?></span><br>
                                 <span class="text-xs text-slate-400">s/d <?= date('d M Y', strtotime($proj['durasi_akhir'])) ?></span>
+                                <span class="text-xs text-slate-500 block mt-1"><?= $proj['durasi'] ?> hari</span>
                             <?php else: ?>
                                 <span class="text-xs text-slate-400">-</span>
                             <?php endif; ?>
@@ -63,9 +65,9 @@
                         <td class="py-3.5 px-6">
                             <div class="flex items-center gap-2">
                                 <div class="flex-1 h-2 bg-slate-100 rounded-full max-w-[80px]">
-                                    <div class="h-full rounded-full <?= ($proj['persentase_pekerjaan'] >= 100) ? 'bg-emerald-500' : 'bg-blue-500' ?>" style="width: <?= min($proj['persentase_pekerjaan'], 100) ?>%"></div>
+                                    <div class="h-full rounded-full <?= ($projectProgress >= 100) ? 'bg-emerald-500' : 'bg-blue-500' ?>" style="width: <?= min($projectProgress, 100) ?>%"></div>
                                 </div>
-                                <span class="text-xs font-medium text-slate-600"><?= $proj['persentase_pekerjaan'] ?>%</span>
+                                <span class="text-xs font-medium text-slate-600"><?= rtrim(rtrim(number_format($projectProgress, 2, '.', ''), '0'), '.') ?>%</span>
                             </div>
                         </td>
                         <td class="py-3.5 px-6 text-right">

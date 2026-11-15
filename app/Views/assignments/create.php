@@ -119,7 +119,6 @@
                             <select name="assignments[<?= $idx ?>][status_assignment]" required
                                 class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 bg-white text-sm">
                                 <option value="aktif" <?= ($row['status_assignment'] ?? 'aktif') == 'aktif' ? 'selected' : '' ?>>Aktif</option>
-                                <option value="selesai" <?= ($row['status_assignment'] ?? '') == 'selesai' ? 'selected' : '' ?>>Selesai</option>
                                 <option value="batal" <?= ($row['status_assignment'] ?? '') == 'batal' ? 'selected' : '' ?>>Batal</option>
                             </select>
                         </div>
@@ -170,7 +169,6 @@
                 <select data-name="assignments[__INDEX__][status_assignment]" required
                     class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 bg-white text-sm">
                     <option value="aktif">Aktif</option>
-                    <option value="selesai">Selesai</option>
                     <option value="batal">Batal</option>
                 </select>
             </div>

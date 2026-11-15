@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Models\AssignmentModel;
 use App\Models\EmployeeModel;
 use App\Models\ProjectModel;
+use App\Models\ProgressModel;
 use App\Libraries\WorkloadCalculator;
 
 class Assignments extends BaseController
@@ -106,6 +107,15 @@ class Assignments extends BaseController
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
         }
 
+        if ($assignment['status_assignment'] === 'selesai') {
+            return view('assignments/reopen', [
+                'title' => 'Buka Kembali Penugasan',
+                'assignment' => $assignment,
+                'employee' => $this->employeeModel->find($assignment['employee_id']),
+                'project' => $this->projectModel->find($assignment['project_id']),
+            ]);
+        }
+
         $data = [
             'title'      => 'Edit Alokasi',
             'assignment' => $assignment,
@@ -143,7 +153,7 @@ class Assignments extends BaseController
             ]);
         }
 
-        if (!in_array($status, ['aktif', 'selesai', 'batal'], true)) {
+        if (!in_array($status, ['aktif', 'batal'], true)) {
             return redirect()->back()->withInput()->with('errors', [
                 'status_assignment' => 'Status penugasan tidak valid.'
             ]);
@@ -153,6 +163,10 @@ class Assignments extends BaseController
         $oldAssignment = $this->assignmentModel->find($id);
         if (!$oldAssignment) {
             throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+
+        if ($oldAssignment['status_assignment'] === 'selesai') {
+            return redirect()->to('/assignments/edit/' . $id)->with('error', 'Tugas selesai hanya dapat dibuka kembali melalui formulir khusus.');
         }
 
         $oldEmployeeId = $oldAssignment['employee_id'];
@@ -196,6 +210,46 @@ class Assignments extends BaseController
         return redirect()->to('/assignments')->with('success', 'Alokasi pekerja berhasil diubah. Beban kerja dihitung ulang.');
     }
 
+    /** Reopen a completed assignment and record the adjusted current progress. */
+    public function reopen($id)
+    {
+        $assignment = $this->assignmentModel->find($id);
+        if (!$assignment) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+
+        if ($assignment['status_assignment'] !== 'selesai') {
+            return redirect()->to('/assignments')->with('error', 'Hanya penugasan selesai yang dapat dibuka kembali.');
+        }
+
+        $rules = [
+            'persentase' => 'required|integer|greater_than_equal_to[0]|less_than_equal_to[99]',
+            'alasan' => 'required|max_length[1000]',
+        ];
+        if (!$this->validate($rules)) {
+            return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
+        }
+
+        $progress = (int) $this->request->getPost('persentase');
+        $alasan = $this->request->getPost('alasan');
+        $this->assignmentModel->update($id, [
+            'status_assignment' => 'aktif',
+            'workload' => WorkloadCalculator::calculateAssignmentWorkload($assignment['tanggal_deadline']),
+        ]);
+
+        (new ProgressModel())->insert([
+            'assignment_id' => $id,
+            'persentase' => $progress,
+            'keterangan' => 'Tugas dibuka kembali oleh admin. Alasan: ' . $alasan,
+            'status_progress' => 'proses',
+            'tanggal_progress' => date('Y-m-d'),
+        ]);
+
+        WorkloadCalculator::recalculateForEmployee((int) $assignment['employee_id']);
+
+        return redirect()->to('/assignments')->with('success', 'Tugas dibuka kembali. Progress saat ini dicatat ' . $progress . '%.');
+    }
+
     public function delete($id)
     {
         $assignment = $this->assignmentModel->find($id);
@@ -237,7 +291,7 @@ class Assignments extends BaseController
                 $errors["tanggal_deadline_{$index}"] = "Baris {$rowNumber}: deadline wajib diisi.";
             }
 
-            if (!in_array($status, ['aktif', 'selesai', 'batal'], true)) {
+            if (!in_array($status, ['aktif', 'batal'], true)) {
                 $errors["status_{$index}"] = "Baris {$rowNumber}: status penugasan tidak valid.";
             }
 

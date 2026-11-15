@@ -52,11 +52,6 @@
                     <input type="text" id="kategori_pekerjaan" name="kategori_pekerjaan" value="<?= old('kategori_pekerjaan', $project['kategori_pekerjaan']) ?>"
                         class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 bg-slate-50/50 focus:bg-white text-sm">
                 </div>
-                <div>
-                    <label for="persentase_pekerjaan" class="block text-sm font-medium text-slate-700 mb-1.5">Persentase Pekerjaan (%)</label>
-                    <input type="number" id="persentase_pekerjaan" name="persentase_pekerjaan" value="<?= old('persentase_pekerjaan', $project['persentase_pekerjaan']) ?>" min="0" max="100"
-                        class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 bg-slate-50/50 focus:bg-white text-sm">
-                </div>
             </div>
         </div>
 
@@ -71,18 +66,19 @@
             <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
                 <div>
                     <label for="durasi_mulai" class="block text-sm font-medium text-slate-700 mb-1.5">Tanggal Mulai</label>
-                    <input type="date" id="durasi_mulai" name="durasi_mulai" value="<?= old('durasi_mulai', $project['durasi_mulai']) ?>"
+                    <input type="date" id="durasi_mulai" name="durasi_mulai" value="<?= old('durasi_mulai', $project['durasi_mulai']) ?>" required
                         class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 bg-slate-50/50 focus:bg-white text-sm">
                 </div>
                 <div>
                     <label for="durasi_akhir" class="block text-sm font-medium text-slate-700 mb-1.5">Tanggal Selesai</label>
-                    <input type="date" id="durasi_akhir" name="durasi_akhir" value="<?= old('durasi_akhir', $project['durasi_akhir']) ?>"
+                    <input type="date" id="durasi_akhir" name="durasi_akhir" value="<?= old('durasi_akhir', $project['durasi_akhir']) ?>" required
                         class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 bg-slate-50/50 focus:bg-white text-sm">
                 </div>
                 <div>
                     <label for="durasi" class="block text-sm font-medium text-slate-700 mb-1.5">Durasi (Hari)</label>
-                    <input type="number" id="durasi" name="durasi" value="<?= old('durasi', $project['durasi']) ?>" min="0"
-                        class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 bg-slate-50/50 focus:bg-white text-sm">
+                    <input type="number" id="durasi" value="<?= old('durasi', $project['durasi']) ?>" min="1" readonly
+                        class="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-100 text-slate-500 cursor-not-allowed text-sm">
+                    <p class="text-xs text-slate-400 mt-1">Dihitung inklusif: tanggal yang sama = 1 hari.</p>
                 </div>
             </div>
         </div>
@@ -119,5 +115,21 @@
         </div>
     </form>
 </div>
+
+<script>
+    (() => {
+        const start = document.getElementById('durasi_mulai');
+        const end = document.getElementById('durasi_akhir');
+        const duration = document.getElementById('durasi');
+        const updateDuration = () => {
+            if (!start.value || !end.value) return duration.value = '';
+            const days = Math.round((new Date(`${end.value}T00:00:00`) - new Date(`${start.value}T00:00:00`)) / 86400000) + 1;
+            duration.value = days >= 1 ? days : '';
+        };
+        start.addEventListener('change', updateDuration);
+        end.addEventListener('change', updateDuration);
+        updateDuration();
+    })();
+</script>
 
 <?= $this->endSection() ?>
