@@ -14,6 +14,152 @@
     </a>
 </div>
 
+<!-- Search & Filter Bar -->
+<div class="bg-white rounded-2xl border border-slate-100 p-4 mb-4">
+    <form method="get" action="<?= base_url('assignments') ?>" class="flex flex-col lg:flex-row gap-3">
+        <!-- Search -->
+        <div class="relative flex-1">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+            <input type="text" name="search" value="<?= esc($searchKeyword) ?>" placeholder="Cari nama karyawan, proyek, atau client..."
+                class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all text-sm bg-slate-50/50 focus:bg-white">
+        </div>
+
+        <!-- Filter by Project -->
+        <div class="min-w-[220px]">
+            <select name="project" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all text-sm bg-slate-50/50 focus:bg-white">
+                <option value="">Semua Proyek</option>
+                <?php foreach ($allProjects as $proj): ?>
+                    <option value="<?= $proj['id_project'] ?>" <?= $filterProject == $proj['id_project'] ? 'selected' : '' ?>>
+                        <?= esc($proj['nama_project']) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+
+        <!-- Filter by Status -->
+        <div class="min-w-[160px]">
+            <select name="status" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all text-sm bg-slate-50/50 focus:bg-white">
+                <option value="">Semua Status</option>
+                <option value="aktif" <?= $filterStatus === 'aktif' ? 'selected' : '' ?>>Aktif</option>
+                <option value="selesai" <?= $filterStatus === 'selesai' ? 'selected' : '' ?>>Selesai</option>
+                <option value="batal" <?= $filterStatus === 'batal' ? 'selected' : '' ?>>Batal</option>
+            </select>
+        </div>
+
+        <!-- Buttons -->
+        <div class="flex gap-2 shrink-0">
+            <button type="submit" class="inline-flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium py-2.5 px-4 rounded-xl transition-colors text-sm">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"></path></svg>
+                Filter
+            </button>
+            <?php if (!empty($searchKeyword) || !empty($filterProject) || !empty($filterStatus)): ?>
+            <a href="<?= base_url('assignments') ?>" class="inline-flex items-center gap-2 bg-red-50 hover:bg-red-100 text-red-600 font-medium py-2.5 px-4 rounded-xl transition-colors text-sm">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                Reset
+            </a>
+            <?php endif; ?>
+        </div>
+    </form>
+</div>
+
+<!-- Active Filter Badges -->
+<?php if (!empty($searchKeyword) || !empty($filterProject) || !empty($filterStatus)): ?>
+<div class="flex flex-wrap items-center gap-2 mb-4">
+    <span class="text-xs text-slate-500 font-medium">Filter aktif:</span>
+    <?php if (!empty($searchKeyword)): ?>
+    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
+        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+        "<?= esc($searchKeyword) ?>"
+    </span>
+    <?php endif; ?>
+    <?php if (!empty($filterProject)):
+        $selectedProject = array_filter($allProjects, fn($p) => $p['id_project'] == $filterProject);
+        $selectedProjectName = !empty($selectedProject) ? esc(reset($selectedProject)['nama_project']) : 'Unknown';
+    ?>
+    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-purple-50 text-purple-700 border border-purple-200">
+        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+        <?= $selectedProjectName ?>
+    </span>
+    <?php endif; ?>
+    <?php if (!empty($filterStatus)): ?>
+    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200">
+        <?= ucfirst(esc($filterStatus)) ?>
+    </span>
+    <?php endif; ?>
+    <span class="text-xs text-slate-400 ml-1">(<?= count($assignments) ?> hasil)</span>
+</div>
+<?php endif; ?>
+
+<!-- Project Members Panel (shown when filtering by project) -->
+<?php if (!empty($filterProject) && isset($projectMembers[$filterProject])): ?>
+<div class="bg-purple-50/50 rounded-2xl border border-purple-100 p-4 mb-4">
+    <div class="flex items-center gap-2 mb-3">
+        <svg class="w-5 h-5 text-purple-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+        <h3 class="text-sm font-semibold text-purple-800">Tim yang Mengerjakan Proyek Ini</h3>
+        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-purple-100 text-purple-700"><?= count($projectMembers[$filterProject]) ?> orang</span>
+    </div>
+    <div class="flex flex-wrap gap-2">
+        <?php foreach ($projectMembers[$filterProject] as $member): ?>
+        <div class="inline-flex items-center gap-2 bg-white rounded-lg px-3 py-2 border border-purple-100 shadow-sm">
+            <div class="w-7 h-7 rounded-full bg-purple-100 text-purple-600 flex items-center justify-center text-xs font-bold shrink-0">
+                <?= strtoupper(substr($member['nama'], 0, 2)) ?>
+            </div>
+            <div>
+                <p class="text-sm font-medium text-slate-700"><?= esc($member['nama']) ?></p>
+                <?php if (!empty($member['keahlian'])): ?>
+                <p class="text-[10px] text-slate-400"><?= esc($member['keahlian']) ?></p>
+                <?php endif; ?>
+            </div>
+        </div>
+        <?php endforeach; ?>
+    </div>
+</div>
+<?php endif; ?>
+
+<!-- Project Summary Cards (when no filter is active) -->
+<?php if (empty($filterProject) && !empty($projectMembers)): ?>
+<div class="mb-4">
+    <button type="button" id="toggle-project-summary" class="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-slate-800 transition-colors mb-3">
+        <svg class="w-4 h-4 transition-transform duration-200" id="toggle-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+        Lihat Ringkasan Tim per Proyek
+    </button>
+    <div id="project-summary-panel" class="hidden">
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            <?php foreach ($allProjects as $proj):
+                $members = $projectMembers[$proj['id_project']] ?? [];
+                if (empty($members)) continue;
+            ?>
+            <div class="bg-white rounded-xl border border-slate-100 p-4 hover:shadow-sm transition-shadow">
+                <div class="flex items-center justify-between mb-2">
+                    <div class="flex-1 min-w-0">
+                        <h4 class="text-sm font-semibold text-slate-800 truncate"><?= esc($proj['nama_project']) ?></h4>
+                        <p class="text-[11px] text-slate-400"><?= esc($proj['client']) ?></p>
+                    </div>
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-50 text-blue-700 border border-blue-200 shrink-0 ml-2">
+                        <?= count($members) ?> orang
+                    </span>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                    <?php foreach ($members as $member): ?>
+                    <div class="inline-flex items-center gap-1 bg-slate-50 rounded-md px-2 py-1 text-[11px] text-slate-600">
+                        <div class="w-5 h-5 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-[9px] font-bold shrink-0">
+                            <?= strtoupper(substr($member['nama'], 0, 1)) ?>
+                        </div>
+                        <?= esc($member['nama']) ?>
+                    </div>
+                    <?php endforeach; ?>
+                </div>
+                <a href="<?= base_url('assignments?project=' . $proj['id_project'] . '&status=aktif') ?>" class="inline-flex items-center gap-1 text-[11px] text-blue-600 hover:text-blue-800 font-medium mt-2 transition-colors">
+                    Lihat detail
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                </a>
+            </div>
+            <?php endforeach; ?>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
 <!-- Table -->
 <div class="bg-white rounded-2xl border border-slate-100 overflow-hidden">
     <div class="overflow-x-auto">
@@ -38,8 +184,17 @@
                                 <div class="w-16 h-16 rounded-full bg-slate-100 flex items-center justify-center mb-3">
                                     <svg class="w-8 h-8 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
                                 </div>
-                                <p class="text-slate-500 font-medium">Belum ada data alokasi</p>
-                                <p class="text-sm text-slate-400 mt-1">Klik tombol "Tambah Alokasi" untuk menugaskan pekerja.</p>
+                                <?php if (!empty($searchKeyword) || !empty($filterProject) || !empty($filterStatus)): ?>
+                                    <p class="text-slate-500 font-medium">Tidak ada data yang cocok</p>
+                                    <p class="text-sm text-slate-400 mt-1">Coba ubah kata kunci pencarian atau filter.</p>
+                                    <a href="<?= base_url('assignments') ?>" class="mt-3 inline-flex items-center gap-1 text-sm text-blue-600 hover:text-blue-800 font-medium">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                                        Reset semua filter
+                                    </a>
+                                <?php else: ?>
+                                    <p class="text-slate-500 font-medium">Belum ada data alokasi</p>
+                                    <p class="text-sm text-slate-400 mt-1">Klik tombol "Tambah Alokasi" untuk menugaskan pekerja.</p>
+                                <?php endif; ?>
                             </div>
                         </td>
                     </tr>
@@ -101,8 +256,10 @@
                             </div>
                         </td>
                         <td class="py-3.5 px-6">
-                            <p class="text-sm text-slate-700 font-medium"><?= esc($asgn['nama_project']) ?></p>
-                            <p class="text-xs text-slate-400"><?= esc($asgn['client']) ?></p>
+                            <a href="<?= base_url('assignments?project=' . $asgn['project_id']) ?>" class="group/link">
+                                <p class="text-sm text-slate-700 font-medium group-hover/link:text-blue-600 transition-colors"><?= esc($asgn['nama_project']) ?></p>
+                                <p class="text-xs text-slate-400"><?= esc($asgn['client']) ?></p>
+                            </a>
                         </td>
                         <td class="py-3.5 px-6">
                             <div class="space-y-1">
@@ -141,7 +298,7 @@
                                         <span class="font-medium"><?= $load['total_workload'] ?>%</span>
                                     </div>
                                     <div class="h-2 bg-slate-100 rounded-full">
-                                        <div class="h-full rounded-full <?= $load['status']['bar'] ?>" style="width: <?= min($load['total_workload'], 100) ?>%"></div>
+                                        <div class="h-full rounded-full <?= $load['status']['bar'] ?>" style="width: <?= $load['total_workload'] ?>%"></div>
                                     </div>
                                 </div>
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium border <?= $load['status']['class'] ?>">
@@ -213,5 +370,19 @@
         </table>
     </div>
 </div>
+
+<script>
+// Toggle project summary panel
+const toggleBtn = document.getElementById('toggle-project-summary');
+const panel = document.getElementById('project-summary-panel');
+const toggleIcon = document.getElementById('toggle-icon');
+
+if (toggleBtn && panel) {
+    toggleBtn.addEventListener('click', () => {
+        panel.classList.toggle('hidden');
+        toggleIcon.style.transform = panel.classList.contains('hidden') ? '' : 'rotate(180deg)';
+    });
+}
+</script>
 
 <?= $this->endSection() ?>

@@ -25,11 +25,34 @@ class Assignments extends BaseController
     {
         WorkloadCalculator::recalculateAllActiveEmployees();
 
-        // Join to get employee and project names
-        $assignments = $this->assignmentModel
+        // Get filter parameters
+        $filterProject  = $this->request->getGet('project') ?? '';
+        $filterStatus   = $this->request->getGet('status') ?? '';
+        $searchKeyword  = $this->request->getGet('search') ?? '';
+
+        // Build query with filters
+        $builder = $this->assignmentModel
             ->select('assignment.*, employee.nama as employee_name, project.nama_project, project.client')
             ->join('employee', 'employee.id_employee = assignment.employee_id')
-            ->join('project', 'project.id_project = assignment.project_id')
+            ->join('project', 'project.id_project = assignment.project_id');
+
+        if (!empty($filterProject)) {
+            $builder->where('assignment.project_id', $filterProject);
+        }
+
+        if (!empty($filterStatus)) {
+            $builder->where('assignment.status_assignment', $filterStatus);
+        }
+
+        if (!empty($searchKeyword)) {
+            $builder->groupStart()
+                ->like('employee.nama', $searchKeyword)
+                ->orLike('project.nama_project', $searchKeyword)
+                ->orLike('project.client', $searchKeyword)
+                ->groupEnd();
+        }
+
+        $assignments = $builder
             ->orderBy('assignment.id_assignment', 'DESC')
             ->findAll();
 
@@ -38,11 +61,22 @@ class Assignments extends BaseController
         $assignmentIds = array_column($assignments, 'id_assignment');
         $latestProgress = $progressModel->getLatestByAssignments($assignmentIds);
 
+        // Get all projects for filter dropdown
+        $allProjects = $this->projectModel->orderBy('nama_project', 'ASC')->findAll();
+
+        // Build per-project member summary
+        $projectMembers = $this->buildProjectMemberSummary();
+
         $data = [
             'title'          => 'Alokasi Pekerja',
             'assignments'    => $assignments,
             'employeeLoads'  => WorkloadCalculator::getEmployeeSummaries(),
             'latestProgress' => $latestProgress,
+            'allProjects'    => $allProjects,
+            'projectMembers' => $projectMembers,
+            'filterProject'  => $filterProject,
+            'filterStatus'   => $filterStatus,
+            'searchKeyword'  => $searchKeyword,
         ];
 
         return view('assignments/index', $data);
@@ -185,6 +219,23 @@ class Assignments extends BaseController
                     'employee_id' => 'Pekerja ini sudah memiliki assignment aktif pada project yang sama.'
                 ]);
             }
+
+            // Check workload cap with projection: if changing employee or reactivating
+            $isChangingEmployee = ($oldEmployeeId != $newEmployeeId);
+            $wasInactive = ($oldAssignment['status_assignment'] !== 'aktif');
+            if ($isChangingEmployee || $wasInactive) {
+                $newWorkload = WorkloadCalculator::calculateAssignmentWorkload($tglDeadline);
+                $check = WorkloadCalculator::canAcceptWorkload((int) $newEmployeeId, $newWorkload);
+
+                if (!$check['allowed']) {
+                    return redirect()->back()->withInput()->with('errors', [
+                        'employee_id' => 'Beban kerja pekerja ini saat ini ' . $check['current'] . '%. '
+                            . 'Project ini memerlukan ' . $check['additional'] . '% beban, '
+                            . 'sehingga total menjadi ' . $check['projected'] . '% dan melebihi batas 100%. '
+                            . 'Sisa kapasitas pekerja hanya ' . $check['remaining'] . '%.'
+                    ]);
+                }
+            }
         }
 
         // Update assignment (workload will be recalculated)
@@ -272,6 +323,7 @@ class Assignments extends BaseController
             return ['assignments' => 'Minimal satu proyek harus dipilih.'];
         }
 
+        // First pass: basic field validation
         foreach ($rows as $index => $row) {
             $rowNumber = $index + 1;
             $projectId = $row['project_id'] ?? null;
@@ -322,6 +374,57 @@ class Assignments extends BaseController
             }
         }
 
+        // If there are field-level errors, return early before workload projection
+        if (!empty($errors)) {
+            return $errors;
+        }
+
+        // Second pass: calculate projected total workload for all new active rows combined
+        $totalNewWorkload = 0;
+        foreach ($rows as $row) {
+            if (($row['status_assignment'] ?? '') === 'aktif' && !empty($row['tanggal_deadline'])) {
+                $totalNewWorkload += WorkloadCalculator::calculateAssignmentWorkload($row['tanggal_deadline']);
+            }
+        }
+
+        if ($totalNewWorkload > 0) {
+            $check = WorkloadCalculator::canAcceptWorkload($employeeId, $totalNewWorkload);
+
+            if (!$check['allowed']) {
+                $errors['workload_exceeded'] = 'Beban kerja pekerja ini saat ini ' . $check['current'] . '%. '
+                    . 'Project baru memerlukan ' . $check['additional'] . '% beban, '
+                    . 'sehingga total menjadi ' . $check['projected'] . '% dan melebihi batas 100%. '
+                    . 'Sisa kapasitas pekerja hanya ' . $check['remaining'] . '%.';
+            }
+        }
+
         return $errors;
+    }
+
+    /**
+     * Build a summary of which employees are assigned to each project.
+     */
+    private function buildProjectMemberSummary(): array
+    {
+        $assignments = $this->assignmentModel
+            ->select('assignment.project_id, assignment.status_assignment, employee.nama as employee_name, employee.profesi_keahlian')
+            ->join('employee', 'employee.id_employee = assignment.employee_id')
+            ->where('assignment.status_assignment', 'aktif')
+            ->orderBy('employee.nama', 'ASC')
+            ->findAll();
+
+        $summary = [];
+        foreach ($assignments as $asgn) {
+            $pid = $asgn['project_id'];
+            if (!isset($summary[$pid])) {
+                $summary[$pid] = [];
+            }
+            $summary[$pid][] = [
+                'nama' => $asgn['employee_name'],
+                'keahlian' => $asgn['profesi_keahlian'] ?? '',
+            ];
+        }
+
+        return $summary;
     }
 }

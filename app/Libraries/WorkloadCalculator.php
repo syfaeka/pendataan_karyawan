@@ -88,12 +88,14 @@ class WorkloadCalculator
                 $summaries[$employeeId] = [
                     'active_projects' => 0,
                     'total_workload'  => 0,
+                    'raw_workload'    => 0,
                     'status'          => self::getLoadStatus(0),
                 ];
             }
 
             $summaries[$employeeId]['active_projects']++;
-            $summaries[$employeeId]['total_workload'] += (int) $assignment['workload'];
+            $summaries[$employeeId]['raw_workload'] += (int) $assignment['workload'];
+            $summaries[$employeeId]['total_workload'] = min($summaries[$employeeId]['raw_workload'], 100);
         }
 
         foreach ($summaries as $employeeId => $summary) {
@@ -105,9 +107,9 @@ class WorkloadCalculator
 
     public static function getLoadStatus(int $totalWorkload): array
     {
-        if ($totalWorkload > 100) {
+        if ($totalWorkload >= 100) {
             return [
-                'label' => 'Overload',
+                'label' => 'Penuh',
                 'class' => 'bg-red-50 text-red-700 border-red-200',
                 'bar'   => 'bg-red-500',
             ];
@@ -133,6 +135,44 @@ class WorkloadCalculator
             'label' => 'Aman',
             'class' => 'bg-emerald-50 text-emerald-700 border-emerald-200',
             'bar'   => 'bg-emerald-500',
+        ];
+    }
+
+    /**
+     * Get the current raw workload total for an employee (not capped).
+     */
+    public static function getCurrentRawWorkload(int $employeeId): int
+    {
+        $summaries = self::getEmployeeSummaries();
+        return $summaries[$employeeId]['raw_workload'] ?? 0;
+    }
+
+    /**
+     * Get remaining capacity for an employee (how much more workload can be added).
+     */
+    public static function getRemainingCapacity(int $employeeId): int
+    {
+        $currentRaw = self::getCurrentRawWorkload($employeeId);
+        return max(0, 100 - $currentRaw);
+    }
+
+    /**
+     * Check if an employee can accept a specific amount of additional workload.
+     * Returns an array with 'allowed' (bool), 'current' (int), 'additional' (int),
+     * 'projected' (int), 'remaining' (int).
+     */
+    public static function canAcceptWorkload(int $employeeId, int $additionalWorkload): array
+    {
+        $currentRaw = self::getCurrentRawWorkload($employeeId);
+        $projected = $currentRaw + $additionalWorkload;
+        $remaining = max(0, 100 - $currentRaw);
+
+        return [
+            'allowed'    => $projected <= 100,
+            'current'    => $currentRaw,
+            'additional' => $additionalWorkload,
+            'projected'  => $projected,
+            'remaining'  => $remaining,
         ];
     }
 }
